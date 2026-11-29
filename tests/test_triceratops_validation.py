@@ -624,6 +624,20 @@ def test_per_transit_depth_falls_back_to_fold_for_weak_transits():
     assert not tv.depth_disagrees_with_fold(427e-6, 298e-6, 60e-6)
 
 
+def test_no_transit_reason_stops_on_non_positive_depth():
+    import triceratops_validation as tv
+    # a dip: TRICERATOPS may run, even when weak
+    assert tv.no_transit_reason(300e-6, 250e-6, 40e-6) == ""
+    assert tv.no_transit_reason(20e-6) == ""
+    # negative, zero or non-finite adopted depth: stop
+    why = tv.no_transit_reason(-40e-6, -5e-6, 30e-6)
+    assert "-40 ppm" in why and "no transit" in why and "-5 +/- 30" in why
+    assert "no transit" in tv.no_transit_reason(0.0)
+    assert "not finite" in tv.no_transit_reason(np.nan)
+    # fold depth unknown: the reason still stands, without the fold part
+    assert "fold" not in tv.no_transit_reason(-150e-6, np.nan, np.nan)
+
+
 def test_sector_transit_snr():
     import triceratops_validation as tv
     rng = np.random.default_rng(5)

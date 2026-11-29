@@ -5544,6 +5544,23 @@ def per_transit_depth_fallback_reason(depth_pt, snr, d_fold, e_fold,
             f"mid-times weak transits are fitted on noise dips)")
 
 
+def no_transit_reason(depth, d_fold=float("nan"), e_fold=float("nan")) -> str:
+    """Why TRICERATOPS must not be run on this depth, or '' when it may.
+
+    A zero, negative or non-finite adopted depth means that no dip is seen
+    at the given ephemeris in this light curve (for example a known
+    ephemeris that does not match these data).  TRICERATOPS cannot model a
+    brightening: every scenario gets lnZ = 0, the FPP comes out as a
+    meaningless 0.75 and its plot_fits then fails on an empty figure."""
+    if np.isfinite(depth) and depth > 0:
+        return ""
+    fold = (f"; fold centre {d_fold * 1e6:.0f} +/- {e_fold * 1e6:.0f} ppm"
+            if np.isfinite(d_fold) and np.isfinite(e_fold) else "")
+    shown = f"{depth * 1e6:.0f} ppm" if np.isfinite(depth) else "not finite"
+    return (f"adopted depth {shown} is not positive: no transit is seen at "
+            f"the given ephemeris in this light curve{fold}")
+
+
 def fit_limb_darkened_lc(tp, lc, P, dur, depth, star, sectors_data,
                          cfg: Config, log=None):
     """Fit the limb-darkened model to the binned folded LC and log the result.
@@ -9258,6 +9275,21 @@ def main(cfg: Config):
                    model=None if ld_fit is None else ld_fit["model"],
                    model_label="limb-darkened fit")
 
+    # No dip at the ephemeris: TRICERATOPS has nothing to explain.
+    stop_why = no_transit_reason(depth, *fold_centre_depth(lc, dur))
+    if stop_why:
+        verdict = "NO TRANSIT at the given ephemeris (TRICERATOPS not run)"
+        _log(log, f"\n! {stop_why}.\n  TRICERATOPS is not run; check the "
+                  f"ephemeris (P, T0) against this light curve.\n"
+                  f"Validation verdict: {verdict}")
+        _summary(cfg).update(depth_ppm_adopted=float(depth * 1e6)
+                             if np.isfinite(depth) else None,
+                             no_transit=stop_why, verdict=verdict)
+        plt.close("all")
+        write_run_summary(cfg, tic, log=log)
+        log.close()
+        return
+
     # ---- 8. TRICERATOPS ---------------------------------------------------
     apertures = [sd.ap_pixels for sd in sectors_data]
     cfg._sector_frames = {int(sd.sector): (sd.wcs, int(sd.col0), int(sd.row0))
@@ -9402,9 +9434,12 @@ def main(cfg: Config):
         target, all_ap, tic, depth, P_orb, lc, cfg,
         drop_stars=sorted(drop_stars), log=log, sigma=sigma_tri)
 
-    target.plot_fits(time=lc.time.value, flux_0=lc.flux.value,
-                     flux_err_0=sigma_used,
-                     save=True, fname=cfg.path(f"plot_fits_{tic}"))
+    try:
+        target.plot_fits(time=lc.time.value, flux_0=lc.flux.value,
+                         flux_err_0=sigma_used,
+                         save=True, fname=cfg.path(f"plot_fits_{tic}"))
+    except Exception as exc:
+        _log(log, f"  ! TRICERATOPS plot_fits failed: {exc}")
     plt.close("all")
     write_run_summary(cfg, tic, log=log)
     log.close()
