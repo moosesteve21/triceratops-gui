@@ -317,3 +317,13 @@ def test_multiband_chromatic_depth_fails(tmp_path):
 def test_multiband_without_ground_data_is_na(tmp_path):
     t = _tests(ta.run_audit(_make_folder(str(tmp_path)), recompute_lc=False))["Multi-band"]
     assert t.status == "NA" and "g' and z'" in t.advice
+
+
+def test_pytransit_version_and_warning_are_claimed(tmp_path):
+    folder = _make_folder(
+        str(tmp_path), log_extra="triceratops version: 1.1.0\npytransit version: 2.13.0\n",
+        summary_extra={"pytransit_warnings": ["pytransit 2.13.0 (>= 2.8 ...): k > 1"]})
+    A = ta.run_audit(folder)
+    claims = {c.item: c.value for c in A.claims}
+    assert claims.get("pytransit version") == "2.13.0"
+    assert "k > 1" in str(claims.get("pytransit known limitation"))
