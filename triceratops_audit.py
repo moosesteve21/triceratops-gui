@@ -252,6 +252,12 @@ def evaluate(run: Run, A: Audit):
     m, ln = run.grep(r"triceratops version: (\S+)")
     if m:
         A.claim("triceratops version", m.group(1), kind="reference", source=run.src(ln))
+    m, ln = run.grep(r"pytransit version: (\S+)")
+    if m:
+        A.claim("pytransit version", m.group(1), kind="reference", source=run.src(ln))
+    for w in run.S("pytransit_warnings") or []:
+        A.claim("pytransit known limitation", w, kind="reference",
+                source=f"{sj}:pytransit_warnings")
     if run.S("script_version"):
         A.pipeline_version = str(run.S("script_version"))
         A.claim("pipeline version", A.pipeline_version, kind="reference",

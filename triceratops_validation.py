@@ -6060,6 +6060,40 @@ def _tri_version() -> str:
         return "unknown"
 
 
+def _pytransit_version() -> str:
+    try:
+        return importlib_metadata.version("pytransit")
+    except Exception:
+        return "unknown"
+
+
+# PyTransit >= 2.8 has no QuadraticModel.evaluate_pv, which triceratops 1.1
+# calls; it runs only with a compatibility shim.  With such a shim, PyTransit
+# up to at least 2.13 cuts off the ingress and egress of an eclipse when the
+# radius ratio k > 1 (the contact-point search of its orbit library does not
+# reach far enough).  TRICERATOPS computes the secondary eclipse of every EB
+# draw with k = R_star / R_EB >= 1, and rejects draws whose secondary is
+# deeper than 1.5 sigma, so some eccentric EB draws are kept that should not
+# be.  Measured effect (S. Price, 16 Dec 2026; 20 paired runs on 5 targets):
+# mean FPP up by <= 0.0015, NFPP by <= 0.0002, no verdict changed.
+PYTRANSIT_K_GT_1_FROM = (2, 8)
+
+
+def pytransit_warnings(version: str) -> list:
+    """Known PyTransit problems that do not stop a run but bias it a little
+    (the missing evaluate_pv that stops it is in environment_problems)."""
+    if not version or version == "unknown":
+        return []
+    if _version_tuple(version) >= PYTRANSIT_K_GT_1_FROM:
+        return [f"pytransit {version} (>= 2.8, run through a compatibility shim): "
+                f"eclipses with radius ratio k > 1 lose their ingress and egress, "
+                f"so TRICERATOPS keeps some eccentric EB draws whose secondary "
+                f"eclipse it should reject; measured effect on FPP <= +0.002, on "
+                f"NFPP <= +0.0002 (below the run-to-run scatter).  triceratops "
+                f"1.1 is tested with pytransit 2.2.0"]
+    return []
+
+
 def _version_tuple(v: str):
     out = []
     for part in str(v).split(".")[:3]:
@@ -6946,6 +6980,14 @@ def run_triceratops(target, all_ap, tic, depth, P_orb, lc, cfg: Config,
     """
     ver = _tri_version()
     _log(log, f"triceratops version: {ver}")
+    pver = _pytransit_version()
+    _log(log, f"pytransit version: {pver}")
+    _summary(cfg)["triceratops_version"] = ver
+    _summary(cfg)["pytransit_version"] = pver
+    pwarn = pytransit_warnings(pver)
+    for w in pwarn:
+        _log(log, "  ! " + w)
+    _summary(cfg)["pytransit_warnings"] = pwarn
     if ver != "unknown" and _version_tuple(ver) < (1, 1, 0):
         _log(log, "  ! triceratops < 1.1.0 normalises the scenario evidences "
                   "with exp(lnZ)/sum(exp(lnZ)) and underflows to NaN for very "

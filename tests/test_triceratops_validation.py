@@ -870,3 +870,14 @@ def test_combine_di_counts_only_sectors_that_resolve_the_star():
     assert tv.combine_difference_imaging(tab, cfg) == [2]
     # older tables without 'resolves': every sector counts
     assert tv.combine_difference_imaging(tab.drop(columns="resolves"), cfg) == []
+
+
+def test_pytransit_version_warning():
+    """PyTransit >= 2.8 (only usable with a shim) clips eclipses with k > 1:
+    a warning, not an error; 2.2.0 (the version triceratops 1.1 pins) none."""
+    assert tv.pytransit_warnings("2.2.0") == []
+    assert tv.pytransit_warnings("2.7.1") == []
+    assert tv.pytransit_warnings("unknown") == []
+    w = tv.pytransit_warnings("2.13.0")
+    assert len(w) == 1 and "k > 1" in w[0] and "2.13.0" in w[0]
+    assert tv.pytransit_warnings("2.8") and tv.pytransit_warnings("3.0.0")
