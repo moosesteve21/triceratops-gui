@@ -654,6 +654,32 @@ def test_sector_transit_snr():
                                           f[np.abs(ph) > dur], P, T0, dur))
 
 
+def test_sector_transit_snr_survives_bad_cadences():
+    """One -18 % cadence rejected a good sector (S/N 6.3 came out as 1.6)."""
+    import triceratops_validation as tv
+    rng = np.random.default_rng(5)
+    P, T0, dur = 2.0, 0.3, 0.1
+    t = np.arange(0, 27, 2 / 1440)
+    noise = rng.normal(0, 500e-6, t.size)
+    ph = (t - T0 + 0.5 * P) % P - 0.5 * P
+    in_tr = np.abs(ph) < 0.5 * dur
+    f = 1.0 + noise - np.where(in_tr, 1000e-6, 0.0)
+    clean = tv.sector_transit_snr(t, f, P, T0, dur)
+    i_oot = np.where((np.abs(ph) > dur) & (np.abs(ph) < 2 * dur))[0][5]
+    i_in = np.where(np.abs(ph) < 0.2 * dur)[0][5]
+    for i in (i_oot, i_in):
+        bad = f.copy()
+        bad[i] -= 0.18
+        assert abs(tv.sector_transit_snr(t, bad, P, T0, dur) / clean - 1) < 0.05
+    # a bad cadence in transit must not fake a transit either
+    flat = 1.0 + noise
+    flat[i_in] -= 0.18
+    assert abs(tv.sector_transit_snr(t, flat, P, T0, dur)) < 3
+    # a deep transit is not clipped away
+    deep = 1.0 + noise - np.where(in_tr, 0.2, 0.0)
+    assert tv.sector_transit_snr(t, deep, P, T0, dur) > 1000
+
+
 def test_di_edge_distance_and_sector_rejection():
     import triceratops_validation as tv
     from types import SimpleNamespace

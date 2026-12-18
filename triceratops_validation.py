@@ -5016,7 +5016,13 @@ def sector_transit_snr(time, flux, P, T0, dur) -> float:
     of transit (0.75-2.5 T14 from mid-transit) minus the mean of the central
     in-transit points (|phase| < 0.35 T14), over 1.25 x the out-of-transit
     scatter / sqrt(n_in) - the window of the audit's per-sector depths.
-    nan with fewer than 3 in-transit or 10 out-of-transit points."""
+    nan with fewer than 3 in-transit or 10 out-of-transit points.
+
+    This light curve is not outlier-clipped, so points more than 5 robust
+    sigma (1.4826 x MAD) from the median of their own group are left out:
+    one bad cadence could otherwise inflate the scatter, or shift the
+    in-transit mean, and reject a good sector.  Each group is compared with
+    its own median, so a deep transit is not clipped."""
     t = np.asarray(time, float)
     f = np.asarray(flux, float)
     ok = np.isfinite(t) & np.isfinite(f)
@@ -5028,10 +5034,19 @@ def sector_transit_snr(time, flux, P, T0, dur) -> float:
     oot = (np.abs(ph) > 0.75 * dur) & (np.abs(ph) < 2.5 * dur)
     if inn.sum() < 3 or oot.sum() < 10:
         return float("nan")
-    e = 1.25 * np.std(f[oot]) / np.sqrt(inn.sum())
+
+    def _clip(x):
+        dev = np.abs(x - np.median(x))
+        sig = 1.4826 * np.median(dev)
+        return x[dev <= 5.0 * sig] if sig > 0 else x
+
+    f_in, f_oot = _clip(f[inn]), _clip(f[oot])
+    if f_in.size < 3 or f_oot.size < 10:
+        return float("nan")
+    e = 1.25 * np.std(f_oot) / np.sqrt(f_in.size)
     if not (np.isfinite(e) and e > 0):
         return float("nan")
-    return float((np.median(f[oot]) - np.mean(f[inn])) / e)
+    return float((np.median(f_oot) - np.mean(f_in)) / e)
 
 
 def di_edge_distance(x, y, col0, row0, shape) -> float:
